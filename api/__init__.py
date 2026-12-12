@@ -24,12 +24,15 @@ from utils import teacher_name_normalizer, week_validator
 # Checked longest-first so that e.g. "дифф.зач." wins over "зач.".
 LESSON_TYPE_MAP = {
     "дифф.зач.": "дифф",
+    "кв.экз.": "квал",
     "конс.": "консультация",
     "экз.": "экзамен",
     "пер.": "пересдача",
     "лек.": "лекция",
     "пр.з": "пз",
+    "курс.р.": "курсовая",
     "лаб.": "лабораторная",
+    "прак." "практика"
     "зач.": "зачёт",
 }
 
@@ -683,13 +686,13 @@ async def fetch_teacher_schedule(teacher_id: int) -> ScheduleResult:
     """
     try:
         proxy = os.environ.get("BSU_PROXY")
-        
+
         # Get current week token
         current_week = str(await fetch_week())
-        
+
         url = "https://bsuedu.ru/bsu/education/schedule/teachers/show_schedule.php"
         body = f"group=&week={current_week}&aud=&teach={teacher_id}"
-        
+
         logger.debug(f"Fetching teacher schedule for teacher {teacher_id}, week {current_week}")
 
         @bsu_breaker
@@ -749,7 +752,7 @@ async def fetch_auditorium_schedule(auditorium_id: str, week: Optional[str] = No
         proxy = os.environ.get("BSU_PROXY")
         url = "https://bsuedu.ru/bsu/education/schedule/auditories/show_schedule.php"
         body = f"group=&week={week}&aud={auditorium_id}&teach="
-        
+
         logger.debug(f"Fetching auditorium schedule for auditorium {auditorium_id}, week {week}")
 
         @bsu_breaker
@@ -810,10 +813,10 @@ async def fetch_auditoriums() -> List[Dict[str, str]]:
 
     try:
         proxy = os.environ.get("BSU_PROXY")
-        
+
         # First, get the list of buildings
         page_url = "https://bsuedu.ru/bsu/education/schedule/auditories/"
-        
+
         @bsu_breaker
         async def _fetch_page():
             for attempt in range(UPSTREAM_RETRIES):
@@ -830,27 +833,27 @@ async def fetch_auditoriums() -> List[Dict[str, str]]:
                     await asyncio.sleep(RETRY_DELAY * (2**attempt))
 
         html = await _fetch_page()
-        
+
         # Parse building IDs from the page
         soup = BeautifulSoup(html, "html.parser")
         build_select = soup.find("select", {"id": "build"})
         if not build_select:
             raise ValueError("Could not find building select on auditoriums page")
-        
+
         building_ids = []
         for option in build_select.find_all("option"):
             build_id = option.get("id")
             if build_id and build_id.isdigit():
                 building_ids.append(build_id)
-        
+
         if not building_ids:
             raise ValueError("No building IDs found on auditoriums page")
-        
+
         logger.debug(f"Found {len(building_ids)} buildings")
-        
+
         # Fetch auditoriums for each building
         all_auditoriums = []
-        
+
         @bsu_breaker
         async def _fetch_building_auditoriums(build_id: str):
             url = f"https://bsuedu.ru/bsu/education/schedule/auditories/aud_json.php?build={build_id}"
@@ -873,7 +876,7 @@ async def fetch_auditoriums() -> List[Dict[str, str]]:
                 except Exception as e:
                     logger.warning(f"Error fetching building {build_id}: {e}")
                     return []
-        
+
         # Fetch in batches to avoid overwhelming the server
         batch_size = 6
         for i in range(0, len(building_ids), batch_size):
@@ -888,17 +891,17 @@ async def fetch_auditoriums() -> List[Dict[str, str]]:
                         aud_name = str(item[1]).strip()
                         if aud_id and aud_name:
                             all_auditoriums.append({"id": aud_id, "name": aud_name})
-        
+
         if not all_auditoriums:
             raise ValueError("No auditoriums found")
-        
+
         # Sort by name
         all_auditoriums.sort(key=lambda x: x["name"])
-        
+
         await schedule_cache.set_auditoriums(all_auditoriums)
         logger.debug(f"Found {len(all_auditoriums)} auditoriums total")
         return all_auditoriums
-        
+
     except CircuitBreakerError as e:
         logger.error(f"Circuit breaker is open for BSU upstream: {e}")
         raise ConnectionError(
