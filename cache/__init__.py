@@ -74,7 +74,7 @@ class ScheduleCache:
             cache_operations.labels("schedule_set", "error").inc()
             logger.warning(f"Redis cache write failed: {exc}")
 
-    async def get_week(self, action: str, week: str) -> Optional[int]:
+    async def get_week(self, action: str, week: str) -> Optional[str]:
         """Read a cached week number, returning ``None`` if unavailable."""
         try:
             value = await self._get_client().get(self.week_key(action, week))
@@ -82,12 +82,12 @@ class ScheduleCache:
                 cache_hits.labels("week").inc()
             else:
                 cache_misses.labels("week").inc()
-            return int(value) if value is not None else None
+            return value.decode() if isinstance(value, bytes) else value
         except Exception as exc:
             logger.warning(f"Redis week cache read failed: {exc}")
             return None
 
-    async def set_week(self, action: str, week: str, value: int) -> None:
+    async def set_week(self, action: str, week: str, value: str) -> None:
         """Store a calculated week number for the configured TTL."""
         try:
             await self._get_client().set(

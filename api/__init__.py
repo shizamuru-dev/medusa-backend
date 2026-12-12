@@ -354,25 +354,7 @@ def parse_schedule(html: str, timestamp: Optional[str] = None) -> ScheduleResult
             continue
 
         # Get lesson type
-        lesson_type = type_cell.get_text(strip=True)
-        if "лек" in lesson_type:
-            lesson_type = "лекция"
-        elif "пр.з" in lesson_type:
-            lesson_type = "пз"
-        elif "лаб" in lesson_type:
-            lesson_type = "лабораторная"
-        elif "пер" in lesson_type:
-            lesson_type = "пересдача"
-        elif "конс" in lesson_type:
-            lesson_type = "консультация"
-        elif "экз." in lesson_type:
-            lesson_type = "экзамен"
-        elif "зач." in lesson_type:
-            lesson_type = "зачёт"
-        elif "дифф.зач." in lesson_type:
-            lesson_type = "дифф"
-        else:
-            lesson_type = lesson_type.capitalize()
+        lesson_type = normalize_lesson_type(type_cell.get_text(strip=True))
 
         # Get subject name and course URL (Pegasus link in the name cell)
         name = extract_subject_name(name_cell)

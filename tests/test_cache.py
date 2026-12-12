@@ -37,8 +37,8 @@ async def test_week_cache_round_trip():
     client.get.return_value = "42"
 
     with patch.object(cache, "_get_client", return_value=client):
-        assert await cache.get_week("this_week", "0") == 42
-        await cache.set_week("this_week", "0", 42)
+        assert await cache.get_week("this_week", "0") == "42"
+        await cache.set_week("this_week", "0", "42")
 
     client.set.assert_awaited_once()
 
