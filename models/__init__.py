@@ -27,6 +27,32 @@ class TeacherIdResponse(BaseModel):
     )
 
 
+class TeacherEntry(BaseModel):
+    """A single teacher found by the search endpoint."""
+
+    id: int = Field(
+        ...,
+        description="BSU teacher id",
+        json_schema_extra={"examples": [128972]},
+    )
+    name: str = Field(
+        ...,
+        description="Teacher full name",
+        json_schema_extra={"examples": ["Ануфриева Наталья Ивановна"]},
+    )
+    rank: str = Field("", description="Teaching rank (преп., доц., ст.пр.)")
+    department: str = Field("", description="Department (кафедра)")
+    faculty: str = Field("", description="Faculty or institute")
+
+
+class TeacherSearchResponse(BaseModel):
+    """Response model for the teacher search endpoint."""
+
+    teachers: List[TeacherEntry] = Field(
+        ..., description="Teachers matching the search query"
+    )
+
+
 class WeekResponse(BaseModel):
     """
     Response model for week calculation endpoints.
@@ -198,4 +224,27 @@ class ScheduleResponse(BaseModel):
                 }
             ]
         },
+    )
+
+
+class AuditoriumInfo(BaseModel):
+    """Response model for auditorium information."""
+
+    id: str = Field(
+        ...,
+        description="Auditorium ID from BSU system",
+        json_schema_extra={"examples": ["7236"]},
+    )
+    name: str = Field(
+        ...,
+        description="Auditorium name",
+        json_schema_extra={"examples": ["6-12 (Учебный корпус №15)"]},
+    )
+
+
+class AuditoriumListResponse(BaseModel):
+    """Response model for auditorium list endpoint."""
+
+    auditoriums: List[AuditoriumInfo] = Field(
+        ..., description="List of available auditoriums"
     )

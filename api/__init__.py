@@ -553,3 +553,359 @@ async def resolve_teacher_id(full_name: str) -> int:
             f"Failed to resolve teacher: {type(e).__name__}: {e}\n{traceback.format_exc()}"
         )
         raise ConnectionError(f"Failed to resolve teacher: {repr(e)}") from e
+
+
+def _parse_teacher_entries(html: str) -> List[Dict[str, Any]]:
+    """Extract teacher entries from BSU search HTML.
+
+    The search page lists each match as a table row:
+      <td class="aud"><small>преп.</small>
+        <a href="../teachers/index.php?teacher=128972">ФИО</a></td>
+      <td class="lesson">Кафедра ...</td>
+      <td class="aud">119208. Факультет ...</td>
+    """
+    entries: List[Dict[str, Any]] = []
+    seen_ids = set()
+    for row in re.findall(r"<tr>(.*?)</tr>", html, re.DOTALL):
+        if "teachers/index.php?teacher=" not in row:
+            continue
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)
+        if len(cells) < 2:
+            continue
+        link_match = re.search(
+            r"teachers/index\.php\?teacher=(\d+)[^>]*>([^<]*)</a>", cells[0]
+        )
+        if not link_match:
+            continue
+        teacher_id = int(link_match.group(1))
+        if teacher_id in seen_ids:
+            continue
+        seen_ids.add(teacher_id)
+
+        # Должность лежит в <small> перед ссылкой: "преп.", "доц.", "ст.пр."
+        small_match = re.search(r"<small>(.*?)</small>", cells[0], re.DOTALL)
+        rank = (
+            " ".join(re.sub(r"<[^>]+>", " ", small_match.group(1)).split())
+            if small_match
+            else ""
+        )
+        name = " ".join(link_match.group(2).split())
+        # Вторая ячейка — кафедра, третья — факультет/институт.
+        department = " ".join(re.sub(r"<[^>]+>", " ", cells[1]).split())
+        faculty = (
+            " ".join(re.sub(r"<[^>]+>", " ", cells[2]).split())
+            if len(cells) > 2
+            else ""
+        )
+        entries.append(
+            {
+                "id": teacher_id,
+                "name": name,
+                "rank": rank,
+                "department": department,
+                "faculty": faculty,
+            }
+        )
+    return entries
+
+
+async def search_teachers(query: str) -> List[Dict[str, Any]]:
+    """Search BSU teachers by name via the schedule search page.
+
+    Returns a list of matches with their ids, e.g.
+    ``[{"id": 128972, "rank": "ст.пр.", "name": "Иванов Иван Иванович"}]``.
+    Results are cached by query. An empty result raises ``LookupError``.
+    Upstream failures raise ``ConnectionError``.
+    """
+    normalized = " ".join(query.split())
+    if not normalized:
+        raise ValueError("Teacher search query is required")
+
+    cached = await schedule_cache.get_teacher_search(normalized)
+    if cached is not None:
+        logger.debug(f"Teacher search cache hit for {normalized}")
+        return cached
+
+    try:
+        proxy = os.environ.get("BSU_PROXY")
+
+        @bsu_breaker
+        async def _fetch():
+            for attempt in range(UPSTREAM_RETRIES):
+                try:
+                    async with httpx.AsyncClient(proxy=proxy) as client:
+                        response = await client.get(
+                            SEARCH_URL,
+                            params={"query": normalized},
+                            headers=HEADERS,
+                            timeout=UPSTREAM_TIMEOUT,
+                        )
+                        response.raise_for_status()
+                        return response.text
+                except httpx.HTTPError:
+                    if attempt == UPSTREAM_RETRIES - 1:
+                        raise
+                    await asyncio.sleep(RETRY_DELAY * (2**attempt))
+
+        html = await _fetch()
+        entries = _parse_teacher_entries(html)
+        if not entries:
+            raise LookupError(f"Преподаватели не найдены: {normalized}")
+        await schedule_cache.set_teacher_search(normalized, entries)
+        return entries
+    except CircuitBreakerError as e:
+        logger.error(f"Circuit breaker is open for BSU upstream: {e}")
+        raise ConnectionError(
+            "BSU upstream is temporarily unavailable (circuit breaker open)"
+        ) from e
+    except LookupError:
+        raise
+    except (httpx.HTTPError, ValueError) as e:
+        logger.error(
+            f"Failed to search teachers: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
+        raise ConnectionError(f"Failed to search teachers: {repr(e)}") from e
+
+
+async def fetch_teacher_schedule(teacher_id: int) -> ScheduleResult:
+    """
+    Fetch and parse the schedule for a specific teacher.
+
+    Args:
+        teacher_id: Teacher ID from BSU system
+
+    Returns:
+        Dictionary with parsed schedule data and metadata
+
+    Raises:
+        ConnectionError: If the upstream request fails after all retries or
+            the response cannot be parsed.
+    """
+    try:
+        proxy = os.environ.get("BSU_PROXY")
+        
+        # Get current week token
+        current_week = str(await fetch_week())
+        
+        url = "https://bsuedu.ru/bsu/education/schedule/teachers/show_schedule.php"
+        body = f"group=&week={current_week}&aud=&teach={teacher_id}"
+        
+        logger.debug(f"Fetching teacher schedule for teacher {teacher_id}, week {current_week}")
+
+        @bsu_breaker
+        async def _fetch():
+            for attempt in range(UPSTREAM_RETRIES):
+                try:
+                    async with httpx.AsyncClient(proxy=proxy) as client:
+                        response = await client.post(
+                            url,
+                            headers=HEADERS,
+                            content=body,
+                            timeout=UPSTREAM_TIMEOUT,
+                        )
+                        response.raise_for_status()
+                        return response.text
+                except httpx.HTTPError:
+                    if attempt == UPSTREAM_RETRIES - 1:
+                        raise
+                    await asyncio.sleep(RETRY_DELAY * (2**attempt))
+
+        data = await _fetch()
+        result = parse_schedule(
+            data, timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        )
+        return result
+    except CircuitBreakerError as e:
+        logger.error(f"Circuit breaker is open for BSU upstream: {e}")
+        raise ConnectionError(
+            "BSU upstream is temporarily unavailable (circuit breaker open)"
+        ) from e
+    except (httpx.HTTPError, IndexError, ValueError) as e:
+        logger.error(
+            f"Failed to fetch teacher schedule: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
+        raise ConnectionError(f"Failed to fetch teacher schedule: {repr(e)}") from e
+
+
+async def fetch_auditorium_schedule(auditorium_id: str, week: Optional[str] = None) -> ScheduleResult:
+    """
+    Fetch and parse the schedule for a specific auditorium.
+
+    Args:
+        auditorium_id: Auditorium ID from BSU system
+        week: Week number (default: current week)
+
+    Returns:
+        Dictionary with parsed schedule data and metadata
+
+    Raises:
+        ConnectionError: If the upstream request fails after all retries or
+            the response cannot be parsed.
+    """
+    if week is None:
+        week = str(await fetch_week())
+
+    try:
+        proxy = os.environ.get("BSU_PROXY")
+        url = "https://bsuedu.ru/bsu/education/schedule/auditories/show_schedule.php"
+        body = f"group=&week={week}&aud={auditorium_id}&teach="
+        
+        logger.debug(f"Fetching auditorium schedule for auditorium {auditorium_id}, week {week}")
+
+        @bsu_breaker
+        async def _fetch():
+            for attempt in range(UPSTREAM_RETRIES):
+                try:
+                    async with httpx.AsyncClient(proxy=proxy) as client:
+                        response = await client.post(
+                            url,
+                            headers=HEADERS,
+                            content=body,
+                            timeout=UPSTREAM_TIMEOUT,
+                        )
+                        response.raise_for_status()
+                        return response.text
+                except httpx.HTTPError:
+                    if attempt == UPSTREAM_RETRIES - 1:
+                        raise
+                    await asyncio.sleep(RETRY_DELAY * (2**attempt))
+
+        data = await _fetch()
+        result = parse_schedule(
+            data, timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        )
+        return result
+    except CircuitBreakerError as e:
+        logger.error(f"Circuit breaker is open for BSU upstream: {e}")
+        raise ConnectionError(
+            "BSU upstream is temporarily unavailable (circuit breaker open)"
+        ) from e
+    except (httpx.HTTPError, IndexError, ValueError) as e:
+        logger.error(
+            f"Failed to fetch auditorium schedule: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
+        raise ConnectionError(f"Failed to fetch auditorium schedule: {repr(e)}") from e
+
+
+async def fetch_auditoriums() -> List[Dict[str, str]]:
+    """
+    Fetch all available auditoriums from BSU system.
+
+    The full list is cached in Redis for ``REDIS_AUDITORIUMS_CACHE_TTL``
+    (7 days by default): it changes rarely, while a single uncached call
+    costs dozens of upstream requests.
+
+    Returns:
+        List of dictionaries with auditorium id and name
+
+    Raises:
+        ConnectionError: If the upstream request fails
+    """
+    cached = await schedule_cache.get_auditoriums()
+    if cached is not None:
+        logger.debug(
+            f"Auditoriums cache hit ({len(cached)} auditoriums)"
+        )
+        return cached
+
+    try:
+        proxy = os.environ.get("BSU_PROXY")
+        
+        # First, get the list of buildings
+        page_url = "https://bsuedu.ru/bsu/education/schedule/auditories/"
+        
+        @bsu_breaker
+        async def _fetch_page():
+            for attempt in range(UPSTREAM_RETRIES):
+                try:
+                    async with httpx.AsyncClient(proxy=proxy) as client:
+                        response = await client.get(
+                            page_url, headers=HEADERS, timeout=UPSTREAM_TIMEOUT
+                        )
+                        response.raise_for_status()
+                        return response.text
+                except httpx.HTTPError:
+                    if attempt == UPSTREAM_RETRIES - 1:
+                        raise
+                    await asyncio.sleep(RETRY_DELAY * (2**attempt))
+
+        html = await _fetch_page()
+        
+        # Parse building IDs from the page
+        soup = BeautifulSoup(html, "html.parser")
+        build_select = soup.find("select", {"id": "build"})
+        if not build_select:
+            raise ValueError("Could not find building select on auditoriums page")
+        
+        building_ids = []
+        for option in build_select.find_all("option"):
+            build_id = option.get("id")
+            if build_id and build_id.isdigit():
+                building_ids.append(build_id)
+        
+        if not building_ids:
+            raise ValueError("No building IDs found on auditoriums page")
+        
+        logger.debug(f"Found {len(building_ids)} buildings")
+        
+        # Fetch auditoriums for each building
+        all_auditoriums = []
+        
+        @bsu_breaker
+        async def _fetch_building_auditoriums(build_id: str):
+            url = f"https://bsuedu.ru/bsu/education/schedule/auditories/aud_json.php?build={build_id}"
+            for attempt in range(UPSTREAM_RETRIES):
+                try:
+                    async with httpx.AsyncClient(proxy=proxy) as client:
+                        response = await client.get(
+                            url, headers=HEADERS, timeout=UPSTREAM_TIMEOUT
+                        )
+                        response.raise_for_status()
+                        data = response.json()
+                        if isinstance(data, list):
+                            return data
+                        return []
+                except httpx.HTTPError:
+                    if attempt == UPSTREAM_RETRIES - 1:
+                        logger.warning(f"Failed to fetch auditoriums for building {build_id}")
+                        return []
+                    await asyncio.sleep(RETRY_DELAY * (2**attempt))
+                except Exception as e:
+                    logger.warning(f"Error fetching building {build_id}: {e}")
+                    return []
+        
+        # Fetch in batches to avoid overwhelming the server
+        batch_size = 6
+        for i in range(0, len(building_ids), batch_size):
+            batch = building_ids[i:i + batch_size]
+            results = await asyncio.gather(
+                *[_fetch_building_auditoriums(bid) for bid in batch]
+            )
+            for result in results:
+                for item in result:
+                    if isinstance(item, list) and len(item) >= 2:
+                        aud_id = str(item[0]).strip()
+                        aud_name = str(item[1]).strip()
+                        if aud_id and aud_name:
+                            all_auditoriums.append({"id": aud_id, "name": aud_name})
+        
+        if not all_auditoriums:
+            raise ValueError("No auditoriums found")
+        
+        # Sort by name
+        all_auditoriums.sort(key=lambda x: x["name"])
+        
+        await schedule_cache.set_auditoriums(all_auditoriums)
+        logger.debug(f"Found {len(all_auditoriums)} auditoriums total")
+        return all_auditoriums
+        
+    except CircuitBreakerError as e:
+        logger.error(f"Circuit breaker is open for BSU upstream: {e}")
+        raise ConnectionError(
+            "BSU upstream is temporarily unavailable (circuit breaker open)"
+        ) from e
+    except (httpx.HTTPError, ValueError) as e:
+        logger.error(
+            f"Failed to fetch auditoriums: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
+        raise ConnectionError(f"Failed to fetch auditoriums: {repr(e)}") from e

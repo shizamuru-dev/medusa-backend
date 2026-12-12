@@ -19,6 +19,7 @@ class ScheduleCache:
         self.url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
         self.ttl = int(os.getenv("REDIS_CACHE_TTL", "2700"))
         self.teacher_ttl = int(os.getenv("REDIS_TEACHER_CACHE_TTL", "604800"))
+        self.auditoriums_ttl = int(os.getenv("REDIS_AUDITORIUMS_CACHE_TTL", "604800"))
         self._client: Optional[Redis] = None
 
     def _get_client(self) -> Redis:
@@ -46,6 +47,16 @@ class ScheduleCache:
     def teacher_key(full_name: str) -> str:
         """Build the Redis key used for a resolved teacher id."""
         return f"medusa:teacher:{full_name.casefold()}"
+
+    @staticmethod
+    def auditoriums_key() -> str:
+        """Build the Redis key used for the full auditorium list."""
+        return "medusa:auditoriums"
+
+    @staticmethod
+    def teacher_search_key(query: str) -> str:
+        """Build the Redis key used for teacher search results."""
+        return f"medusa:teacher_search:{query.casefold()}"
 
     async def get(self, group: int, week: str) -> Optional[dict[str, Any]]:
         """Read a cached schedule, returning ``None`` on a miss or Redis error."""
@@ -122,6 +133,60 @@ class ScheduleCache:
         except Exception as exc:
             cache_operations.labels("teacher_set", "error").inc()
             logger.warning(f"Redis teacher cache write failed: {exc}")
+
+    async def get_auditoriums(self) -> Optional[list[dict[str, Any]]]:
+        """Read the cached auditorium list, returning ``None`` on a miss."""
+        try:
+            value = await self._get_client().get(self.auditoriums_key())
+            if value:
+                cache_operations.labels("auditoriums_get", "hit").inc()
+                cache_hits.labels("auditoriums").inc()
+            else:
+                cache_operations.labels("auditoriums_get", "miss").inc()
+                cache_misses.labels("auditoriums").inc()
+            return json.loads(value) if value else None
+        except Exception as exc:
+            cache_operations.labels("auditoriums_get", "error").inc()
+            logger.warning(f"Redis auditoriums cache read failed: {exc}")
+            return None
+
+    async def set_auditoriums(self, value: list[dict[str, Any]]) -> None:
+        """Store the auditorium list for the configured TTL."""
+        try:
+            await self._get_client().set(
+                self.auditoriums_key(), json.dumps(value), ex=self.auditoriums_ttl
+            )
+            cache_operations.labels("auditoriums_set", "success").inc()
+        except Exception as exc:
+            cache_operations.labels("auditoriums_set", "error").inc()
+            logger.warning(f"Redis auditoriums cache write failed: {exc}")
+
+    async def get_teacher_search(self, query: str) -> Optional[list[dict[str, Any]]]:
+        """Read cached teacher search results, returning ``None`` on a miss."""
+        try:
+            value = await self._get_client().get(self.teacher_search_key(query))
+            if value:
+                cache_operations.labels("teacher_search_get", "hit").inc()
+                cache_hits.labels("teacher_search").inc()
+            else:
+                cache_operations.labels("teacher_search_get", "miss").inc()
+                cache_misses.labels("teacher_search").inc()
+            return json.loads(value) if value else None
+        except Exception as exc:
+            cache_operations.labels("teacher_search_get", "error").inc()
+            logger.warning(f"Redis teacher search cache read failed: {exc}")
+            return None
+
+    async def set_teacher_search(self, query: str, value: list[dict[str, Any]]) -> None:
+        """Store teacher search results for the configured TTL."""
+        try:
+            await self._get_client().set(
+                self.teacher_search_key(query), json.dumps(value), ex=self.teacher_ttl
+            )
+            cache_operations.labels("teacher_search_set", "success").inc()
+        except Exception as exc:
+            cache_operations.labels("teacher_search_set", "error").inc()
+            logger.warning(f"Redis teacher search cache write failed: {exc}")
 
     async def allow_request(self, key: str, limit: int, window: int) -> bool:
         """Allow at most ``limit`` requests during a Redis-backed time window.
