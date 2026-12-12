@@ -20,6 +20,7 @@ eggs/
 lib/
 lib64/
 dev/
+data/
 parts/
 sdist/
 var/
