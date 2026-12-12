@@ -33,7 +33,7 @@ from tasks import schedule_update_task
 from utils.version import get_version
 
 # Initialize the logger
-logger = setup_logging("INFO")
+logger = setup_logging("DEBUG")
 
 # Initialize rate limiter for public endpoints
 limiter = Limiter(key_func=get_remote_address, default_limits=["100/minute"])
