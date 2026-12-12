@@ -20,6 +20,34 @@ from cache import schedule_cache
 from utils import teacher_name_normalizer, week_validator
 
 # HTTP request headers to bypass server restrictions
+# Mapping of BSU lesson type markers to canonical names.
+# Checked longest-first so that e.g. "дифф.зач." wins over "зач.".
+LESSON_TYPE_MAP = {
+    "дифф.зач.": "дифф",
+    "конс.": "консультация",
+    "экз.": "экзамен",
+    "пер.": "пересдача",
+    "лек.": "лекция",
+    "пр.з": "пз",
+    "лаб.": "лабораторная",
+    "зач.": "зачёт",
+}
+
+
+def normalize_lesson_type(raw: str) -> str:
+    """Normalize a BSU lesson type marker to a canonical name."""
+    text = raw.strip().lower()
+    for marker, name in LESSON_TYPE_MAP.items():
+        if text == marker:
+            return name
+    for marker, name in sorted(
+        LESSON_TYPE_MAP.items(), key=lambda item: len(item[0]), reverse=True
+    ):
+        if marker in text:
+            return name
+    return raw.strip().capitalize()
+
+
 HEADERS = {
     "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
     "origin": "https://bsuedu.ru",
@@ -66,7 +94,7 @@ class ScheduleResult(TypedDict):
     schedule: Dict[str, List[Dict[str, Any]]]
 
 
-async def fetch_week(action: WeekActions = WeekActions.THIS_WEEK, week=0) -> int:
+async def fetch_week(action: WeekActions = WeekActions.THIS_WEEK, week=0) -> str:
     """
     Fetch current week number based on the specified action.
 
