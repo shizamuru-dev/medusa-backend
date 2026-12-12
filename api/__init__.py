@@ -693,7 +693,9 @@ async def fetch_teacher_schedule(teacher_id: int) -> ScheduleResult:
         url = "https://bsuedu.ru/bsu/education/schedule/teachers/show_schedule.php"
         body = f"group=&week={current_week}&aud=&teach={teacher_id}"
 
-        logger.debug(f"Fetching teacher schedule for teacher {teacher_id}, week {current_week}")
+        logger.debug(
+            f"Fetching teacher schedule for teacher {teacher_id}, week {current_week}"
+        )
 
         @bsu_breaker
         async def _fetch():
@@ -730,7 +732,9 @@ async def fetch_teacher_schedule(teacher_id: int) -> ScheduleResult:
         raise ConnectionError(f"Failed to fetch teacher schedule: {repr(e)}") from e
 
 
-async def fetch_auditorium_schedule(auditorium_id: str, week: Optional[str] = None) -> ScheduleResult:
+async def fetch_auditorium_schedule(
+    auditorium_id: str, week: Optional[str] = None
+) -> ScheduleResult:
     """
     Fetch and parse the schedule for a specific auditorium.
 
@@ -753,7 +757,9 @@ async def fetch_auditorium_schedule(auditorium_id: str, week: Optional[str] = No
         url = "https://bsuedu.ru/bsu/education/schedule/auditories/show_schedule.php"
         body = f"group=&week={week}&aud={auditorium_id}&teach="
 
-        logger.debug(f"Fetching auditorium schedule for auditorium {auditorium_id}, week {week}")
+        logger.debug(
+            f"Fetching auditorium schedule for auditorium {auditorium_id}, week {week}"
+        )
 
         @bsu_breaker
         async def _fetch():
@@ -806,9 +812,7 @@ async def fetch_auditoriums() -> List[Dict[str, str]]:
     """
     cached = await schedule_cache.get_auditoriums()
     if cached is not None:
-        logger.debug(
-            f"Auditoriums cache hit ({len(cached)} auditoriums)"
-        )
+        logger.debug(f"Auditoriums cache hit ({len(cached)} auditoriums)")
         return cached
 
     try:
@@ -870,7 +874,9 @@ async def fetch_auditoriums() -> List[Dict[str, str]]:
                         return []
                 except httpx.HTTPError:
                     if attempt == UPSTREAM_RETRIES - 1:
-                        logger.warning(f"Failed to fetch auditoriums for building {build_id}")
+                        logger.warning(
+                            f"Failed to fetch auditoriums for building {build_id}"
+                        )
                         return []
                     await asyncio.sleep(RETRY_DELAY * (2**attempt))
                 except Exception as e:
@@ -880,7 +886,7 @@ async def fetch_auditoriums() -> List[Dict[str, str]]:
         # Fetch in batches to avoid overwhelming the server
         batch_size = 6
         for i in range(0, len(building_ids), batch_size):
-            batch = building_ids[i:i + batch_size]
+            batch = building_ids[i : i + batch_size]
             results = await asyncio.gather(
                 *[_fetch_building_auditoriums(bid) for bid in batch]
             )

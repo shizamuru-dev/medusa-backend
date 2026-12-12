@@ -483,7 +483,9 @@ async def get_auditorium_schedule(
         GET /auditoriums/7236/schedules?week=0109202507092025
     """
     try:
-        logger.info(f"Auditorium schedule request: auditorium_id={auditorium_id}, week={week}")
+        logger.info(
+            f"Auditorium schedule request: auditorium_id={auditorium_id}, week={week}"
+        )
         schedule = await fetch_auditorium_schedule(auditorium_id, week)
         logger.info(f"Successfully fetched schedule for auditorium {auditorium_id}")
         return ScheduleResponse(schedule=schedule)
