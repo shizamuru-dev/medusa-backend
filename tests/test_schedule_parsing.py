@@ -60,21 +60,21 @@ class TestScheduleParsing:
                     assert field in lesson, f"Lesson should contain field: {field}"
 
                 # Verify field types
-                assert isinstance(
-                    lesson["number"], int
-                ), "Lesson number should be integer"
+                assert isinstance(lesson["number"], int), (
+                    "Lesson number should be integer"
+                )
                 assert isinstance(lesson["time"], str), "Lesson time should be string"
                 assert isinstance(lesson["type"], str), "Lesson type should be string"
                 assert isinstance(lesson["name"], str), "Lesson name should be string"
-                assert isinstance(
-                    lesson["teacher"], str
-                ), "Lesson teacher should be string"
-                assert isinstance(
-                    lesson["auditory"], str
-                ), "Lesson auditory should be string"
-                assert isinstance(
-                    lesson["online"], bool
-                ), "Lesson online flag should be boolean"
+                assert isinstance(lesson["teacher"], str), (
+                    "Lesson teacher should be string"
+                )
+                assert isinstance(lesson["auditory"], str), (
+                    "Lesson auditory should be string"
+                )
+                assert isinstance(lesson["online"], bool), (
+                    "Lesson online flag should be boolean"
+                )
                 assert isinstance(lesson["url"], str) and lesson["url"].startswith(
                     "https://"
                 ), "Lesson url should be an absolute https URL"

@@ -71,18 +71,18 @@ async def test_schedule_integration():
     assert "metadata" in fetched_result, "Response missing metadata"
     assert "schedule" in fetched_result, "Response missing schedule"
     assert "timestamp" in fetched_result["metadata"], "Metadata missing timestamp"
-    assert isinstance(
-        fetched_result["schedule"], dict
-    ), "Schedule should be a dictionary"
+    assert isinstance(fetched_result["schedule"], dict), (
+        "Schedule should be a dictionary"
+    )
 
     # If we got any schedule data, verify its structure
     if fetched_result["schedule"]:
         # Check at least one day
         days = list(fetched_result["schedule"].keys())
         first_day_lessons = fetched_result["schedule"][days[0]]
-        assert isinstance(
-            first_day_lessons, list
-        ), "Day schedule should be a list of lessons"
+        assert isinstance(first_day_lessons, list), (
+            "Day schedule should be a list of lessons"
+        )
 
         if first_day_lessons:
             lesson = first_day_lessons[0]
