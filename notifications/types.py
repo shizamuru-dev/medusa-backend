@@ -1,6 +1,6 @@
-from enum import Enum
+from enum import StrEnum
 
 
-class NotificationType(str, Enum):
+class NotificationType(StrEnum):
     MAIL = "zimbra_mail"
     SCHEDULE_CHANGE = "schedule_change"

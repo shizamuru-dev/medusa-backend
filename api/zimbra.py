@@ -7,7 +7,7 @@ class ZimbraClient:
     SOAP_URL = "https://mail.bsuedu.ru/service/soap"
 
     def __init__(self) -> None:
-        self.client = httpx.AsyncClient(verify=False, timeout=15.0)
+        self.client = httpx.AsyncClient(timeout=15.0)
 
     @staticmethod
     def _soap_envelope(body: str, auth_token: str | None = None) -> str:
@@ -74,6 +74,18 @@ class ZimbraClient:
         )
         response.raise_for_status()
         return response.json().get("m", [])
+
+    @staticmethod
+    def get_message_sender(message: dict) -> str:
+        for address in message.get("e", []):
+            if address.get("t") == "f":
+                return (
+                        address.get("p")
+                        or address.get("a")
+                        or "Неизвестный отправитель"
+                )
+
+        return "Неизвестный отправитель"
 
     async def close(self) -> None:
         await self.client.aclose()

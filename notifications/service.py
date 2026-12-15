@@ -39,7 +39,7 @@ class NotificationService:
             },
             tokens=list(tokens),
         )
-        result = messaging.send_each_for_multicast(message)
+        result = await messaging.send_each_for_multicast_async(message)
         dead = [
             token
             for token, item in zip(tokens, result.responses)

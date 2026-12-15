@@ -50,18 +50,20 @@ async def poll_mail_batch(engine, redis_client) -> None:
                     if await redis_client.exists(notification_key):
                         continue
                     try:
-                        sender = message.get("su", "New mail")
+                        sender = client.get_message_sender(message)
+                        subject = message.get("su") or "Без темы"
+
                         await NotificationService.send_to_user(
                             engine,
                             user_id,
-                            "New mail",
-                            str(sender),
+                            f"Новое письмо от {sender}",
+                            subject,
                             NotificationType.MAIL,
-                            {"message_id": msg_id},
+                            {"message_id": str(msg_id)},
                         )
                     except Exception:
                         logger.exception(
-                            "Failed to send mail notification for user %s", user_id
+                            "Failed to send mail notification for user {}", user_id
                         )
                         continue
                     await redis_client.set(notification_key, "1", ex=259200, nx=True)
