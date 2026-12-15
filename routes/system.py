@@ -14,18 +14,24 @@ router = APIRouter()
 
 
 @router.get(
-    "/version", response_model=VersionResponse, summary="Get backend version",
-    description="Get application version and build metadata", tags=["health"],
+    "/version",
+    response_model=VersionResponse,
+    summary="Get backend version",
+    description="Get application version and build metadata",
+    tags=["health"],
 )
 async def get_backend_version(request: Request) -> VersionResponse:
     return VersionResponse(
         version=request.app.version,
-        commit=get_git_commit(), branch=get_git_branch(), build=get_build_number(),
+        commit=get_git_commit(),
+        branch=get_git_branch(),
+        build=get_build_number(),
     )
 
 
 @router.get(
-    "/health", summary="Check service health",
+    "/health",
+    summary="Check service health",
     description="Check database, Redis, circuit breaker, and background updater readiness.",
     tags=["health"],
 )

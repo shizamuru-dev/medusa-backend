@@ -14,14 +14,20 @@ router = APIRouter()
 
 
 @router.get(
-    "/weeks", response_model=WeekResponse, summary="Get week number",
+    "/weeks",
+    response_model=WeekResponse,
+    summary="Get week number",
     description="Calculate week number based on action (current/next/previous week)",
 )
 @limiter.limit("60/minute")
 async def get_weeks(
     request: Request,
-    action: str = Query("this", description="Week action to perform (this, next, last)"),
-    week: Optional[str] = Query(None, description="Base week number for calculations (optional)"),
+    action: str = Query(
+        "this", description="Week action to perform (this, next, last)"
+    ),
+    week: Optional[str] = Query(
+        None, description="Base week number for calculations (optional)"
+    ),
 ) -> WeekResponse:
     """Calculate the current, next or previous academic week."""
     try:
@@ -36,8 +42,12 @@ async def get_weeks(
         logger.debug(f"Calculated week: {week_number}")
         return WeekResponse(week=str(week_number))
     except ConnectionError as e:
-        logger.error(f"Connection error in get_weeks: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"Connection error in get_weeks: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
-        logger.error(f"Unexpected error in get_weeks: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"Unexpected error in get_weeks: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
         raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")

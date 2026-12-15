@@ -13,7 +13,9 @@ router = APIRouter()
 
 
 @router.get(
-    "/teachers", response_model=TeacherIdResponse, summary="Resolve teacher id",
+    "/teachers",
+    response_model=TeacherIdResponse,
+    summary="Resolve teacher id",
     description="Resolve a BSU teacher id from a full name via the schedule search",
     responses={404: {"description": "Teacher not found"}},
 )
@@ -32,15 +34,21 @@ async def get_teacher_id(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except ConnectionError as e:
-        logger.error(f"Connection error in get_teacher_id: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"Connection error in get_teacher_id: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
-        logger.error(f"Unexpected error in get_teacher_id: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"Unexpected error in get_teacher_id: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
         raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
 
 
 @router.get(
-    "/teachers/search", response_model=TeacherSearchResponse, summary="Search teachers",
+    "/teachers/search",
+    response_model=TeacherSearchResponse,
+    summary="Search teachers",
     description="Search BSU teachers by name; returns matches with their ids",
     responses={404: {"description": "No teachers found"}},
 )
@@ -59,16 +67,22 @@ async def search_teachers_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except ConnectionError as e:
-        logger.error(f"Connection error in search_teachers: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"Connection error in search_teachers: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
-        logger.error(f"Unexpected error in search_teachers: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"Unexpected error in search_teachers: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
         raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
 
 
 @router.get(
-    "/teachers/{teacher_id}/schedules", response_model=ScheduleResponse,
-    summary="Get teacher schedule", description="Fetch schedule for a specific teacher for the current week",
+    "/teachers/{teacher_id}/schedules",
+    response_model=ScheduleResponse,
+    summary="Get teacher schedule",
+    description="Fetch schedule for a specific teacher for the current week",
 )
 @limiter.limit("60/minute")
 async def get_teacher_schedule(
@@ -82,8 +96,12 @@ async def get_teacher_schedule(
         logger.info(f"Successfully fetched schedule for teacher {teacher_id}")
         return ScheduleResponse(schedule=schedule)
     except ConnectionError as e:
-        logger.error(f"Connection error in get_teacher_schedule for teacher {teacher_id}: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"Connection error in get_teacher_schedule for teacher {teacher_id}: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
-        logger.error(f"Unexpected error in get_teacher_schedule for teacher {teacher_id}: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+        logger.error(
+            f"Unexpected error in get_teacher_schedule for teacher {teacher_id}: {type(e).__name__}: {e}\n{traceback.format_exc()}"
+        )
         raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")

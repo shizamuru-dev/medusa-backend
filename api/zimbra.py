@@ -79,11 +79,7 @@ class ZimbraClient:
     def get_message_sender(message: dict) -> str:
         for address in message.get("e", []):
             if address.get("t") == "f":
-                return (
-                        address.get("p")
-                        or address.get("a")
-                        or "Неизвестный отправитель"
-                )
+                return address.get("p") or address.get("a") or "Неизвестный отправитель"
 
         return "Неизвестный отправитель"
 

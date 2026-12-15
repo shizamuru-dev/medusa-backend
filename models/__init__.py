@@ -137,11 +137,13 @@ class ScheduleMetadata(BaseModel):
         ..., description="ISO format timestamp when schedule was fetched"
     )
 
+
 class VersionResponse(BaseModel):
     version: str
     commit: str | None = None
     branch: str | None = None
     build: str | None = None
+
 
 class ParsedSchedule(BaseModel):
     """Complete parsed schedule structure with validation.

@@ -3,7 +3,7 @@
 from fastapi import APIRouter
 
 from routes import auditoriums, groups, mail, system, teachers, weeks
-from routes.groups import refresh_schedule
+from routes.groups import refresh_schedule as refresh_schedule
 
 router = APIRouter(
     tags=["schedules"],
