@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "medusa-backend"
-version = "1.2.0"
+version = "1.2.1"
 description = "RESTful API for BSU class schedules management"
 authors = [
     { name = "shizamuru-dev", email = "shizamuru@glitched.network" },
